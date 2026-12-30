@@ -20,6 +20,12 @@ Open **Appearance** for 24-hour time (default) or 12-hour time with AM/PM, font 
 
 Not every time zone has a three-letter abbreviation. When Android returns a numeric or longer label, the app uses a short regional or city code. You can override it with any three letters. Clear the field to return to automatic labels. Overrides do not affect timekeeping.
 
+## Offline use
+
+No connection is needed, even on first launch. Search, dates, offsets and daylight saving changes use Android’s clock and installed time-zone rules. All clock fonts ship in the APK. If a government changes a time-zone rule, keep Android’s time-zone data up to date; the app never downloads updates itself.
+
+GitHub Actions checks the packaged release manifest before signing. Only boot, alarm and AndroidX’s private receiver permissions are allowed. A library adding Internet, network state, Wi-Fi or any other unapproved permission fails the build.
+
 ## How updates work
 
 Sans Regular uses Android’s `TextClock` directly. No per-minute service or alarm. One non-waking alarm refreshes labels at offset transitions of either the phone or any widget. All styles refresh on time and zone changes, reboot, app updates and widget updates. The open dashboard, editor, preview and search results also refresh on Android time, date and time-zone broadcasts without discarding edits. A custom code stays fixed; clear it to follow seasonal changes.
