@@ -17,7 +17,7 @@ final class ZonePicker {
             String country = region.equals("001") ? "" : new Locale("", region).getDisplayCountry(Locale.ENGLISH);
             title = Zones.city(id) + (country.isEmpty() ? "" : ", " + country);
             String offset = z.getRules().getOffset(now).getId().replace("Z", "+00:00");
-            detail = Zones.code(now, z) + "   ·   UTC" + offset + "   ·   " + Zones.delta(now, ZoneId.systemDefault(), z) + " from phone";
+            detail = Zones.code(now, z) + "   ·   UTC" + offset;
             key = fold(title + " " + id + " " + detail + " " + region + " "
                     + DateTimeFormatter.ofPattern("zzzz", Locale.US).format(now.atZone(z)) + " " + aliases(id));
         }
@@ -25,19 +25,32 @@ final class ZonePicker {
     }
     static String fold(String s) {
         return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
-                .toLowerCase(Locale.ROOT).replace('_', ' ').trim();
+                .toLowerCase(Locale.ROOT).replace('_', ' ').trim()
+                .replaceAll("([+-])(\\d):(\\d{2})", "$1" + "0$2$3")
+                .replaceAll("([+-]\\d{2}):(\\d{2})", "$1$2");
+    }
+    static boolean matches(String key, String query) {
+        return matches(key, fold(query).split("\\s+"));
+    }
+    static boolean matches(String key, String[] terms) {
+        for (String term : terms) if (!key.contains(term)) return false;
+        return true;
     }
     private static String aliases(String id) {
         switch (id) {
-            case "America/New_York": return "NYC Boston Washington Miami Philadelphia Atlanta Orlando Eastern";
-            case "America/Chicago": return "Dallas Houston Austin Central";
-            case "America/Los_Angeles": return "LA San Francisco Seattle Las Vegas San Diego Pacific";
-            case "America/Denver": return "Salt Lake City Mountain";
+            case "America/New_York": return "NYC Boston Washington Miami Philadelphia Atlanta Orlando Eastern EST EDT Manchester NH";
+            case "America/Chicago": return "Dallas Houston Austin Central CST CDT";
+            case "America/Los_Angeles": return "LA San Francisco Seattle Las Vegas San Diego Pacific PST PDT";
+            case "America/Denver": return "Salt Lake City Mountain MST MDT";
             case "Asia/Kolkata": case "Asia/Calcutta": return "Mumbai Delhi Bangalore Kolkata Bengaluru Chennai";
             case "Asia/Tokyo": return "Osaka Kyoto";
             case "Asia/Shanghai": return "Beijing Shenzhen";
-            case "Asia/Katmandu": return "Kathmandu";
-            case "Europe/London": return "UK England Manchester Edinburgh";
+            case "Asia/Kathmandu": case "Asia/Katmandu": return "Kathmandu Katmandu";
+            case "Europe/Paris": return "CET CEST";
+            case "Europe/Berlin": return "CET CEST Munich Hamburg Frankfurt";
+            case "Australia/Sydney": return "AEST AEDT Canberra";
+            case "Pacific/Auckland": return "NZST NZDT Wellington";
+            case "Europe/London": return "UK England Manchester Edinburgh GMT BST";
             default: return "";
         }
     }

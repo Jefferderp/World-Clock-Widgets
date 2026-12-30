@@ -1,6 +1,9 @@
 <resources>
     <string name="app_name">World Clock Widgets</string>
     <string name="description">One time zone and its difference from your phone.</string>
+    <string name="twelve">12-hour time</string>
+    <string name="auto_size">Auto · %1$d</string>
+    <string name="date_detail">%1$s\n%2$s from this phone</string>
     <style name="ClockText">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -9,9 +12,9 @@
         <item name="android:maxLines">1</item>
         <item name="android:textDirection">ltr</item>
         <item name="android:textColor">#FFFFFFFF</item>
-        <item name="android:shadowColor">#ED000000</item>
+        <item name="android:shadowColor">#FA000000</item>
         <item name="android:shadowDx">0</item>
         <item name="android:shadowDy">1</item>
-        <item name="android:shadowRadius">2.6</item>
+        <item name="android:shadowRadius">1.9</item>
     </style>
 </resources>

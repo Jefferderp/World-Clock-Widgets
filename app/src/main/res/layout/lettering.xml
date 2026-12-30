@@ -1,0 +1,7 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="match_parent">
+    <!-- AppCompatImageView overrides setImageBitmap without @RemotableViewMethod. -->
+    <android.widget.ImageView android:id="@+id/lettering" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="centerInside"
+        android:contentDescription="@string/description"/>
+</FrameLayout>

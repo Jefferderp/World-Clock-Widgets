@@ -6,6 +6,20 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 final class Zones {
+    // Differences can span two calendar boundaries even with only 25 hours between zones.
+    static String day(Instant now, ZoneId local, ZoneId target) {
+        long days = now.atZone(target).toLocalDate().toEpochDay()
+                - now.atZone(local).toLocalDate().toEpochDay();
+        if (days == 0) return "Today";
+        if (days == 1) return "Tomorrow";
+        if (days == -1) return "Yesterday";
+        return days < 0 ? -days + " days ago" : "In " + days + " days";
+    }
+
+    static Instant nextMinute(Instant now) {
+        return now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES).plusSeconds(60);
+    }
+
     static String delta(Instant now, ZoneId local, ZoneId target) {
         int seconds = target.getRules().getOffset(now).getTotalSeconds()
                 - local.getRules().getOffset(now).getTotalSeconds();

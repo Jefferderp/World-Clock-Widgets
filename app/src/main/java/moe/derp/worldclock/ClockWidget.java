@@ -41,6 +41,7 @@ public class ClockWidget extends AppWidgetProvider {
     }
 
     private static RemoteViews layout(Context c, int id, Bundle options) {
+        if (new ClockStyle(prefs(c)).customLetters(c)) return draw(c, id, 0, 0);
         if (Build.VERSION.SDK_INT >= 31) {
             ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
@@ -58,18 +59,20 @@ public class ClockWidget extends AppWidgetProvider {
     static void refresh(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         int[] widgets = ids(c);
+        Instant now = Instant.now();
         Set<ZoneId> zones = new HashSet<>();
         for (int id : widgets) {
             zones.add(zone(c, id));
             manager.updateAppWidget(id, layout(c, id, manager.getAppWidgetOptions(id)));
         }
-        // TextClock ticks in the launcher. Only the label needs transition updates.
+        // All custom clocks share one non-waking alarm. Native clocks need only transitions.
         AlarmManager alarms = c.getSystemService(AlarmManager.class);
         PendingIntent alarm = PendingIntent.getBroadcast(c, 0,
                 new Intent(c, ClockWidget.class).setAction("moe.derp.worldclock.TRANSITION"),
                 PendingIntent.FLAG_IMMUTABLE);
         if (!zones.isEmpty()) zones.add(ZoneId.systemDefault());
-        Instant now = Instant.now(), next = Instant.MAX;
+        Instant next = !zones.isEmpty() && new ClockStyle(prefs(c)).customLetters(c)
+                ? Zones.nextMinute(now) : Instant.MAX;
         for (ZoneId zone : zones) {
             ZoneOffsetTransition change = zone.getRules().nextTransition(now);
             if (change != null && change.getInstant().isBefore(next)) next = change.getInstant();
@@ -98,7 +101,7 @@ public class ClockWidget extends AppWidgetProvider {
         } else refresh(c);
     }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle b) {
-        m.updateAppWidget(id, layout(c, id, b));
+        refresh(c);
     }
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { refresh(c); }
     @Override public void onDisabled(Context c) { refresh(c); }
