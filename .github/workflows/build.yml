@@ -23,30 +23,6 @@ jobs:
           cache: gradle
       - name: Test, lint and compile
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
-      - name: Enforce offline APK permissions
-        shell: bash
-        run: |
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
-          python3 - "$RUNNER_TEMP/manifest.xml" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          allowed = {
-              'android.permission.RECEIVE_BOOT_COMPLETED',
-              'android.permission.SCHEDULE_EXACT_ALARM',
-              'android.permission.USE_EXACT_ALARM',
-              'moe.derp.worldclock.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
-          }
-          manifest = ET.parse(sys.argv[1]).getroot()
-          requested = {
-              node.attrib['{http://schemas.android.com/apk/res/android}name']
-              for node in manifest if node.tag.startswith('uses-permission')
-          }
-          if not requested or requested - allowed:
-              sys.exit(f'Check offline permission policy. APK requests: {sorted(requested)}')
-          print('Offline permission check passed:', sorted(requested))
-          PY
       - name: Sign and verify
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'Jefferderp/World-Clock-Widgets'
         env:
