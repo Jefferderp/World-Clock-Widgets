@@ -277,14 +277,17 @@ private static final java.time.format.DateTimeFormatter DATE =
         String title = face ? "Font" : "Weight";
         String[] labels = face ? ClockStyle.FACES : ClockStyle.WEIGHTS;
         box.addView(section(title));
-        int count = getResources().getConfiguration().screenWidthDp >= 420 &&
-                getResources().getConfiguration().fontScale <= 1.05f ? 4 : 2;
+        android.content.res.Configuration config = getResources().getConfiguration();
+        float available = Math.min(580, config.screenWidthDp - 40) / Math.max(1f, config.fontScale);
+        int count = face ? (available >= 520 ? 4 : available >= 390 ? 3 : available >= 260 ? 2 : 1)
+                : (available >= 380 ? 4 : available >= 180 ? 2 : 1);
         LinearLayout choices = row();
         for (int n = 0; n < labels.length; n++) {
             if (n % count == 0) { choices = row(); box.addView(choices); }
             final int index = n;
             MaterialButton b = button(labels[n], false, () -> {});
-            b.setCheckable(true); b.setTextSize(13); b.setAllCaps(false);
+            b.setCheckable(true); b.setTextSize(13); b.setAllCaps(false); b.setLetterSpacing(0);
+            b.setMaxLines(4);
             b.setMinWidth(0); b.setMinimumWidth(0); b.setPadding(dp(2),dp(6),dp(2),dp(6));
             b.setCornerRadius(dp(18));
             b.setOnClickListener(v -> {

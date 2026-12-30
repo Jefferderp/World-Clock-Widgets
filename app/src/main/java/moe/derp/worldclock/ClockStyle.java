@@ -7,13 +7,24 @@ import android.widget.RemoteViews;
 import java.time.*;
 
 final class ClockStyle {
-    static final String[] FACES = {"Sans", "Condensed", "Serif", "Mono"};
+    // Stored as indices in SharedPreferences. Append new faces, never reorder.
+    static final String[] FACES = {"Sans", "Condensed", "Serif", "Mono",
+            "Google Sans Flex", "Flex Rounded", "Nunito", "Outfit",
+            "Manrope", "DM Sans", "Space Grotesk", "Exo 2"};
     static final String[] WEIGHTS = {"Light", "Regular", "Medium", "Bold"};
     private static final int[][] FONTS = {
         {R.font.sans_300, R.font.sans_400, R.font.sans_500, R.font.sans_700},
         {R.font.narrow_300, R.font.narrow_400, R.font.narrow_500, R.font.narrow_700},
         {R.font.serif_300, R.font.serif_400, R.font.serif_500, R.font.serif_700},
-        {R.font.mono_300, R.font.mono_400, R.font.mono_500, R.font.mono_700}
+        {R.font.mono_300, R.font.mono_400, R.font.mono_500, R.font.mono_700},
+        {R.font.flex_300, R.font.flex_400, R.font.flex_500, R.font.flex_700},
+        {R.font.rounded_300, R.font.rounded_400, R.font.rounded_500, R.font.rounded_700},
+        {R.font.nunito_300, R.font.nunito_400, R.font.nunito_500, R.font.nunito_700},
+        {R.font.outfit_300, R.font.outfit_400, R.font.outfit_500, R.font.outfit_700},
+        {R.font.manrope_300, R.font.manrope_400, R.font.manrope_500, R.font.manrope_700},
+        {R.font.dmsans_300, R.font.dmsans_400, R.font.dmsans_500, R.font.dmsans_700},
+        {R.font.spacegrotesk_300, R.font.spacegrotesk_400, R.font.spacegrotesk_500, R.font.spacegrotesk_700},
+        {R.font.exo2_300, R.font.exo2_400, R.font.exo2_500, R.font.exo2_700}
     };
     private static final int[][] LAYOUTS = {
         {R.layout.widget_sans_300, R.layout.widget_sans_400, R.layout.widget_sans_500, R.layout.widget_sans_700},
@@ -95,7 +106,7 @@ final class ClockStyle {
                     .format(now.atZone(zone));
             return lettering(context, Zones.city(zone.getId()), time, label);
         }
-        RemoteViews views = new RemoteViews(context.getPackageName(), LAYOUTS[face][weight]);
+        RemoteViews views = new RemoteViews(context.getPackageName(), nativeLayout(face, weight));
         views.setString(R.id.time, "setTimeZone", zone.getId());
         views.setCharSequence(R.id.time, "setFormat12Hour", pattern);
         views.setCharSequence(R.id.time, "setFormat24Hour", pattern);
@@ -118,5 +129,10 @@ final class ClockStyle {
         views.setTextViewTextSize(R.id.time, TypedValue.COMPLEX_UNIT_DIP, fit.time);
         views.setTextViewTextSize(R.id.info, TypedValue.COMPLEX_UNIT_DIP, fit.info);
         return views;
+    }
+
+    static int nativeLayout(int face, int weight) {
+        // TextClock can only use system families. All additional faces are sans.
+        return LAYOUTS[face < LAYOUTS.length ? face : 0][weight];
     }
 }
