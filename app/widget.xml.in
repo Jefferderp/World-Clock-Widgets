@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center" android:orientation="vertical">
+    <TextClock android:id="@+id/time" style="@style/ClockText"
+        android:fontFamily="FAMILY" android:textFontWeight="WEIGHT" android:textSize="28sp"
+        android:format12Hour="HH:mm" android:format24Hour="HH:mm"/>
+    <TextView android:id="@+id/info" style="@style/ClockText"
+        android:fontFamily="FAMILY" android:textFontWeight="WEIGHT" android:textSize="14sp"/>
+</LinearLayout>

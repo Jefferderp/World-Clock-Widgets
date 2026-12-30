@@ -1,0 +1,100 @@
+name: World Clock Widgets audit
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify now even if not due, without writing a report
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'Jefferderp/World-Clock-Widgets' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      result: ${{ steps.audit.outputs.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test audit policy
+        run: python3 -B .github/audit_test.py
+      - name: Check UTC interval and verify published APK when due
+        id: audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: python3 -B .github/audit.py
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.audit.outputs.result == 'source'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test and build the checked-out SHA before the first release
+        if: steps.audit.outputs.result == 'source'
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+  record-audit:
+    needs: verify
+    if: >-
+      needs.verify.result == 'success' && needs.verify.outputs.result != '' &&
+      !inputs.verify_only && github.repository == 'Jefferderp/World-Clock-Widgets' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: world-clock-audit-report
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      # Never run project code, Gradle or downloaded assets with write access.
+      - name: Recheck the default branch and commit only the successful report
+        shell: bash
+        env:
+          RESULT: ${{ needs.verify.outputs.result }}
+        run: |
+          set -euo pipefail
+          report=.github/release-audit.md
+          last=$(git log -1 --format=%ct -- .github/release-audit.md)
+          now=$(date -u +%s)
+          if [[ -n "$last" ]] && (( now / 86400 - last / 86400 < 30 )); then
+            echo 'Already recorded; skipping duplicate.'
+            exit 0
+          fi
+          head=$(git rev-parse HEAD)
+          remote=$(git ls-remote --symref origin HEAD)
+          if [[ "$head" != "$GITHUB_SHA" || "$remote" != "ref: $GITHUB_REF"$'\tHEAD\n'"$GITHUB_SHA"$'\tHEAD' ]]; then
+            echo '::error::Default branch changed during verification; retry on the new head.'
+            exit 1
+          fi
+          if [[ "$RESULT" == source ]]; then
+            RESULT='No releases. Java 17: Gradle testDebugUnitTest and assembleDebug passed.'
+          fi
+          [[ -n "$RESULT" && ! -L "$report" ]]
+          {
+            printf '# World Clock Widgets verification — %s UTC\n\n' "$(date -u -d "@$now" +%F)"
+            printf 'Passed at commit %s. %s\n\n' "$GITHUB_SHA" "$RESULT"
+            printf '[Actions run](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > "$report"
+          git add -- "$report"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --only -m 'Record successful World Clock Widgets audit' -- "$report"
+          git push origin "HEAD:$GITHUB_REF"
