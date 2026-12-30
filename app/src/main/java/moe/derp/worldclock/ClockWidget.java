@@ -31,8 +31,10 @@ public class ClockWidget extends AppWidgetProvider {
         refresh(c);
     }
 
-    private static RemoteViews draw(Context c, int id, float width, float height) {
-        RemoteViews view = new ClockStyle(prefs(c)).render(c, zone(c, id), code(c, id), width, height);
+    private static RemoteViews draw(Context c, int id, float width, float height,
+                                    Instant now, ZoneId local, int variants) {
+        RemoteViews view = new ClockStyle(prefs(c)).render(c, zone(c, id), code(c, id),
+                width, height, now, local, 160000 / variants);
         Intent edit = new Intent(c, MainActivity.class).putExtra(ID, id)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
         view.setOnClickPendingIntent(R.id.clock, PendingIntent.getActivity(c, id, edit,
@@ -40,37 +42,42 @@ public class ClockWidget extends AppWidgetProvider {
         return view;
     }
 
-    private static RemoteViews layout(Context c, int id, Bundle options) {
-        if (new ClockStyle(prefs(c)).customLetters(c)) return draw(c, id, 0, 0);
+    private static RemoteViews layout(Context c, int id, Bundle options, Instant now, ZoneId local) {
         if (Build.VERSION.SDK_INT >= 31) {
             ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
                 Map<SizeF,RemoteViews> variants = new HashMap<>();
-                for (SizeF size : sizes) variants.put(size, draw(c, id, size.getWidth(), size.getHeight()));
-                return new RemoteViews(variants);
+                for (SizeF size : sizes) {
+                    if (size.getWidth() > 0 && size.getHeight() > 0) {
+                        variants.put(size, draw(c, id, size.getWidth(), size.getHeight(), now, local, sizes.size()));
+                    }
+                }
+                if (!variants.isEmpty()) return new RemoteViews(variants);
             }
         }
         int w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 144);
         int h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 64);
         return new RemoteViews(draw(c, id, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w),
-                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h)), draw(c, id, w, h));
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h), now, local, 2),
+                draw(c, id, w, h, now, local, 2));
     }
 
     static void refresh(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         int[] widgets = ids(c);
         Instant now = Instant.now();
+        ZoneId local = ZoneId.systemDefault();
         Set<ZoneId> zones = new HashSet<>();
         for (int id : widgets) {
             zones.add(zone(c, id));
-            manager.updateAppWidget(id, layout(c, id, manager.getAppWidgetOptions(id)));
+            manager.updateAppWidget(id, layout(c, id, manager.getAppWidgetOptions(id), now, local));
         }
         // All custom clocks share one non-waking alarm. Native clocks need only transitions.
         AlarmManager alarms = c.getSystemService(AlarmManager.class);
         PendingIntent alarm = PendingIntent.getBroadcast(c, 0,
                 new Intent(c, ClockWidget.class).setAction("moe.derp.worldclock.TRANSITION"),
                 PendingIntent.FLAG_IMMUTABLE);
-        if (!zones.isEmpty()) zones.add(ZoneId.systemDefault());
+        if (!zones.isEmpty()) zones.add(local);
         Instant next = !zones.isEmpty() && new ClockStyle(prefs(c)).customLetters(c)
                 ? Zones.nextMinute(now) : Instant.MAX;
         for (ZoneId zone : zones) {

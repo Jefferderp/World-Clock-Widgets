@@ -36,6 +36,28 @@ public class ZoneTest {
         assertTrue(ZonePicker.matches(ZonePicker.fold("São Paulo, Brazil"), "sao paulo"));
     }
 
+    @Test public void automaticSizeFillsBothRowsOnMoto() {
+        ClockFit fit = new ClockFit(0, 0, 218, 123, 2.5f, 5, .75f);
+        assertEquals(212f, fit.time * 2.5f, .1f);
+        assertEquals(212f, fit.info * 5, .1f);
+    }
+
+    @Test public void autoFillsCornersEvenWithAmPm() {
+        ClockFit fit = new ClockFit(0, 0, 218, 123, 4.3f, 5, .75f);
+        assertTrue(fit.inset <= 6);
+        assertEquals(123, 2 * fit.inset + fit.gap + (fit.time + fit.info) * .75f, .01f);
+        assertTrue(new ClockFit(0, 0, 100, 300, 2.5f, 5, .75f).gap < 40);
+    }
+
+    @Test public void autoRespectsShortCellsAndManualSizes() {
+        ClockFit fit = new ClockFit(0, 0, 218, 54, 2.5f, 5, .75f);
+        assertTrue(fit.time > 0 && fit.info > 0);
+        assertTrue(.75f * (fit.time + fit.info) <= 50);
+        ClockFit manual = new ClockFit(40, 16, 218, 123, 2.5f, 5, .75f);
+        assertEquals(40, manual.time, .01f);
+        assertEquals(16, manual.info, .01f);
+    }
+
     @Test public void smallCellsDoNotCrushTheClock() {
         assertEquals(14f, ClockFit.label(32, 0), .1f);
         assertEquals(21f, ClockFit.label(32, 21), .1f);

@@ -10,7 +10,7 @@ One time zone per transparent home-screen widget. Android 9 or newer. No network
 
 The app lists your phone and every pinned clock with its local calendar date. Tap a row to edit that widget. Day labels stay inside the app: the launcher shows only the time, three-letter code and signed offset. In rare cases two calendar boundaries separate clocks, e.g. Pago Pago and Kiritimati when it is 10:30 UTC.
 
-Open **Appearance** for 24-hour time (default) or 12-hour time with AM/PM, font and weight samples, and separate sizes for the time and the code/offset line. Slide the second control all the way left to follow the time size automatically. Changes apply immediately to all clocks. Reset restores all defaults, including 24-hour time, with a brief Undo option. The clock shrinks to fit smaller cells. Sans Regular follows the system sans font. Other combinations use bundled fonts when Android permits precise updates. Tap the preview to check readability against white. The gradient and white test backgrounds never appear on the launcher.
+Open **Appearance** for 24-hour time (default) or 12-hour time with AM/PM, font and weight samples, and separate sizes for the time and the code/offset line. Slide both controls all the way left to **Auto** (default). Each clock fits its own launcher space, leaving room for the shadow and keeping the digits steady across minute changes. Launchers can add an outer margin. With a manual time size, Auto on the second control follows the time size. The old 32dp default becomes Auto on upgrade. Changes apply immediately to all clocks. Reset restores all defaults, including 24-hour time, with a brief Undo option. Tap the preview to check readability against white. The gradient and white test backgrounds never appear on the launcher.
 
 **Appearance → Font** offers 12 choices. Try Google Sans Flex for a familiar Android look, Flex Rounded or Nunito for softer shapes, Outfit or Manrope for geometric numerals, DM Sans for a clean display face, or Space Grotesk and Exo 2 for more angular clocks. All eight additions include equal-width digits so the clock stays steady as minutes change. Long labels wrap and the grid adapts to your display and text size. Your original font selection is preserved on upgrade.
 
@@ -22,7 +22,7 @@ Not every time zone has a three-letter abbreviation. When Android returns a nume
 
 ## How updates work
 
-Sans Regular uses Android’s `TextClock` directly. No per-minute service or alarm. One non-waking alarm refreshes labels at offset transitions of either the phone or any widget. All styles refresh on time and zone changes, reboot, app updates and widget updates.
+Sans Regular uses Android’s `TextClock` directly. No per-minute service or alarm. One non-waking alarm refreshes labels at offset transitions of either the phone or any widget. All styles refresh on time and zone changes, reboot, app updates and widget updates. The open dashboard, editor, preview and search results also refresh on Android time, date and time-zone broadcasts without discarding edits. A custom code stays fixed; clear it to follow seasonal changes.
 
 Some launchers ignore embedded fonts. For other style combinations, the app draws transparent clock lettering and shares one non-waking RTC alarm across all widgets at the next minute boundary. Android can defer this while asleep or under battery restrictions. On Android 12/12L and devices without exact alarm access, the clock falls back to native text with the nearest system font; the time still ticks but Android may delay seasonal label changes.
 

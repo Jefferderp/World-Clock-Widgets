@@ -83,8 +83,21 @@ public class MainActivity extends AppCompatActivity {
         b.putString("zone", zone); b.putString("custom", custom); b.putString("query", query);
         b.putBoolean("styling", styling); b.putBoolean("light", light); b.putBoolean("adding", adding); b.putBoolean("picker", picker);
     }
+    private final BroadcastReceiver clockChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            // Keep the open screen and any unsaved edits intact. The manifest
+            // receiver updates pinned widgets even when this activity is closed.
+            root.removeCallbacks(tick);
+            tick.run();
+        }
+    };
     @Override protected void onResume() {
         super.onResume();
+        IntentFilter changes = new IntentFilter(Intent.ACTION_TIME_CHANGED);
+        changes.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        changes.addAction(Intent.ACTION_DATE_CHANGED);
+        androidx.core.content.ContextCompat.registerReceiver(this, clockChanges, changes,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         ClockWidget.refresh(this);
         style = new ClockStyle(ClockWidget.prefs(this));
         if (!picker && !adding && !styling && id <= 0) home();
@@ -93,6 +106,7 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onPause() {
         root.removeCallbacks(tick);
+        unregisterReceiver(clockChanges);
         super.onPause();
     }
     int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -143,7 +157,11 @@ public class MainActivity extends AppCompatActivity {
                 light ? new int[]{Color.WHITE,Color.WHITE} : new int[]{0xff135161,0xff182039});
         bg.setCornerRadius(dp(28)); preview.setBackground(bg);
         preview.removeAllViews();
-        preview.addView(style.render(this, ZoneId.of(zone), custom, 260, 136).apply(getApplicationContext(),preview));
+        float density = getResources().getDisplayMetrics().density;
+        float width = preview.getWidth() > 0 ? preview.getWidth() / density
+                : Math.min(580, getResources().getConfiguration().screenWidthDp - 40);
+        preview.addView(style.render(this, ZoneId.of(zone), custom, Math.min(width - 12, 260), 132)
+                .apply(getApplicationContext(), preview));
     }
     void update() {
         style.save(ClockWidget.prefs(this)); render(); ClockWidget.refresh(this);
@@ -265,7 +283,7 @@ private static final java.time.format.DateTimeFormatter DATE =
         sizeControl(box, true); sizeControl(box, false);
         box.addView(button("Reset appearance", false, () -> {
             ClockStyle previous = new ClockStyle(ClockWidget.prefs(this));
-            style.face = 0; style.weight = 1; style.size = 32; style.labelSize = 0; style.twelve = false;
+            style.face = 0; style.weight = 1; style.size = 0; style.labelSize = 0; style.twelve = false;
             update(); appearance();
             undo = com.google.android.material.snackbar.Snackbar.make(root, "Appearance reset", 6000)
                     .setAction("Undo", v -> { style = previous; update(); appearance(); });
@@ -319,19 +337,22 @@ private static final java.time.format.DateTimeFormatter DATE =
         LinearLayout header = row(); header.addView(section(title),share());
         TextView value = line("",15,secondary()); header.addView(value); box.addView(header);
         if (!time) detailSize = value;
-        Slider slider = new Slider(this); slider.setValueFrom(time ? 16 : 9); slider.setValueTo(time ? 72 : 36);
+        Slider slider = new Slider(this); slider.setValueFrom(time ? 15 : 9); slider.setValueTo(time ? 120 : 60);
         slider.setStepSize(1); slider.setTickVisible(false);
-        slider.setValue(time ? style.size : style.labelSize == 0 ? 9 : style.labelSize);
+        int current = time ? style.size : style.labelSize;
+        slider.setValue(current == 0 ? slider.getValueFrom() : current);
         slider.setContentDescription(title);
-        slider.setLabelFormatter(x -> !time && x == 9 ? "Auto" : Integer.toString(Math.round(x)));
+        slider.setLabelFormatter(x -> x == slider.getValueFrom() ? "Auto" : Integer.toString(Math.round(x)));
         Runnable refresh = () -> {
-            if (time) value.setText(Integer.toString(style.size));
-            if (detailSize != null) detailSize.setText(style.labelSize == 0 ? getString(R.string.auto_size,
+            if (time) value.setText(style.size == 0 ? "Auto" : Integer.toString(style.size));
+            if (detailSize != null) detailSize.setText(style.labelSize == 0 && style.size == 0 ? "Auto"
+                    : style.labelSize == 0 ? getString(R.string.auto_size,
                     (int) ClockFit.label(style.size, 0)) : Integer.toString(style.labelSize));
         };
         refresh.run();
         slider.addOnChangeListener((v,x,user) -> {
-            if (time) style.size = Math.round(x); else style.labelSize = x == 9 ? 0 : Math.round(x);
+            int selected = x == slider.getValueFrom() ? 0 : Math.round(x);
+            if (time) style.size = selected; else style.labelSize = selected;
             refresh.run(); render(); style.save(ClockWidget.prefs(this));
             root.removeCallbacks(sync); root.postDelayed(sync, 180);
         });
@@ -413,7 +434,8 @@ private static final java.time.format.DateTimeFormatter DATE =
         box.addView(button("Change time zone", false, this::choose));
         box.addView(text("Three-letter code",17));
         EditText field = new EditText(this); field.setSingleLine(); field.setText(custom);
-        field.setHint("Automatic • " + Zones.code(Instant.now(),ZoneId.of(zone)));
+        Runnable hint = () -> field.setHint("Automatic • " + Zones.code(Instant.now(),ZoneId.of(zone)));
+        live.add(hint); hint.run();
         field.setFilters(new InputFilter[]{new InputFilter.AllCaps(Locale.ROOT),new InputFilter.LengthFilter(3)});
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setContentDescription("Optional three-letter code"); box.addView(field);

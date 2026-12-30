@@ -39,13 +39,16 @@ final class ClockStyle {
     ClockStyle(SharedPreferences p) {
         face = p.getInt("face", 0);
         weight = p.getInt("weight", 1);
-        size = p.getInt("size", 32);
+        // The previous default was a fixed 32dp. Preserve explicit sizes, including
+        // 32dp selected with the new slider, after switching to adaptive sizing.
+        size = p.getInt("size", 0);
+        if (size == 32 && !p.contains("adaptive")) size = 0;
         labelSize = p.getInt("labelSize", 0);
         twelve = p.getBoolean("twelve", false);
     }
 
     void save(SharedPreferences p) {
-        p.edit().putInt("face", face).putInt("weight", weight)
+        p.edit().putBoolean("adaptive", true).putInt("face", face).putInt("weight", weight)
                 .putInt("labelSize", labelSize).putInt("size", size).putBoolean("twelve", twelve).apply();
     }
 
@@ -61,73 +64,93 @@ final class ClockStyle {
                 c.getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms()));
     }
 
-    // Restricted launcher contexts can silently replace even packaged font resources.
-    // Rasterize only the ink, once for all host sizes; centerInside handles tiny cells.
-    private RemoteViews lettering(Context c, String city, String time, String label) {
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-        paint.setTypeface(font(c, face, weight));
-        paint.setColor(Color.WHITE);
-        paint.setTextAlign(Paint.Align.CENTER);
-        float density = c.getResources().getDisplayMetrics().density;
-        paint.setTextSize(size * density);
-        float width = paint.measureText(time);
-        Paint.FontMetrics top = paint.getFontMetrics();
-        paint.setTextSize(ClockFit.label(size, labelSize) * density);
-        width = Math.max(width, paint.measureText(label));
-        Paint.FontMetrics bottom = paint.getFontMetrics();
-        float pad = 4 * density;
-        float height = top.descent - top.ascent + bottom.descent - bottom.ascent + 2 * pad;
-        width += 2 * pad;
-        // Bound binder payloads even for a large widget and long localized AM/PM.
-        float scale = Math.min(1, (float)Math.sqrt(160000f / (width * height)));
-        Bitmap bitmap = Bitmap.createBitmap((int)Math.ceil(width * scale),
-                (int)Math.ceil(height * scale), Bitmap.Config.ARGB_8888);
-        bitmap.setDensity(c.getResources().getDisplayMetrics().densityDpi);
-        Canvas canvas = new Canvas(bitmap);
-        canvas.scale(scale, scale);
-        paint.setShadowLayer(1.35f * density, 0, .7f * density, 0xfa000000);
-        float baseline = pad - top.ascent;
-        canvas.drawText(label, width / 2, baseline + top.descent - bottom.ascent, paint);
-        paint.setTextSize(size * density);
-        canvas.drawText(time, width / 2, baseline, paint);
-        RemoteViews view = new RemoteViews(c.getPackageName(), R.layout.lettering);
-        view.setImageViewBitmap(R.id.lettering, bitmap);
-        view.setContentDescription(R.id.lettering, city + ", " + time + ", " + label);
-        return view;
+    private static Rect bounds(Paint paint, String text) {
+        Rect r = new Rect();
+        paint.getTextBounds(text, 0, text.length(), r);
+        return r;
     }
 
-    RemoteViews render(Context context, ZoneId zone, String custom, float width, float height) {
-        Instant now = Instant.now();
+    RemoteViews render(Context c, ZoneId zone, String custom, float width, float height) {
+        return render(c, zone, custom, width, height, Instant.now(), ZoneId.systemDefault(), 160000);
+    }
+
+    RemoteViews render(Context c, ZoneId zone, String custom, float width, float height,
+                       Instant now, ZoneId local, int pixels) {
         String code = custom.isEmpty() ? Zones.code(now, zone) : custom;
-        String label = code + "  " + Zones.delta(now, ZoneId.systemDefault(), zone);
+        String label = code + "  " + Zones.delta(now, local, zone);
         String pattern = twelve ? "h:mm a" : "HH:mm";
-        if (customLetters(context)) {
+        boolean bitmap = customLetters(c);
+        boolean trim = bitmap || android.os.Build.VERSION.SDK_INT >= 31;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        if (bitmap) paint.setTypeface(font(c, face, weight));
+        else {
+            String[] families = {"sans-serif", "sans-serif-condensed", "serif", "monospace"};
+            int[] weights = {300, 400, 500, 700};
+            Typeface family = Typeface.create(families[face < families.length ? face : 0], Typeface.NORMAL);
+            paint.setTypeface(Typeface.create(family, weights[weight], false));
+        }
+        // Measure visible ink rather than stacking two full ascent/descent boxes.
+        // Reserve room for both day periods and all digits across minute changes.
+        paint.setTextSize(100);
+        Rect digits = bounds(paint, "0123456789:");
+        float timeWidth = paint.measureText("88:88");
+        if (twelve) {
+            for (String marker : java.text.DateFormatSymbols.getInstance().getAmPmStrings()) {
+                digits.union(bounds(paint, marker));
+                timeWidth = Math.max(timeWidth, paint.measureText("88:88 " + marker));
+            }
+        }
+        Rect detail = bounds(paint, label);
+        float line = paint.getFontSpacing() / 100 + .04f;
+        width = Math.max(1, width);
+        height = Math.max(1, height);
+        ClockFit fit = new ClockFit(size, labelSize, width, height, timeWidth / 100,
+                paint.measureText(label) / 100, trim ? digits.height() / 100f : line,
+                trim ? detail.height() / 100f : line);
+        String city = Zones.city(zone.getId());
+        if (bitmap) {
             String time = java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.getDefault())
                     .format(now.atZone(zone));
-            return lettering(context, Zones.city(zone.getId()), time, label);
+            // Restricted launchers may replace even packaged typefaces. Bound the
+            // combined payload for all orientations; draw in host dp coordinates.
+            float scale = Math.min(c.getResources().getDisplayMetrics().density,
+                    (float)Math.sqrt(pixels / (width * height)));
+            Bitmap image = Bitmap.createBitmap((int)Math.ceil(width * scale),
+                    (int)Math.ceil(height * scale), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(image);
+            canvas.scale(scale, scale);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setShadowLayer(1.35f, 0, .7f, 0xfa000000);
+            paint.setTextSize(fit.time);
+            canvas.drawText(time, width / 2, fit.inset - digits.top * fit.time / 100, paint);
+            paint.setTextSize(fit.info);
+            canvas.drawText(label, width / 2, height - fit.inset - detail.bottom * fit.info / 100, paint);
+            RemoteViews view = new RemoteViews(c.getPackageName(), R.layout.lettering);
+            view.setImageViewBitmap(R.id.lettering, image);
+            view.setContentDescription(R.id.lettering, city + ", " + time + ", " + label);
+            return view;
         }
-        RemoteViews views = new RemoteViews(context.getPackageName(), nativeLayout(face, weight));
+        RemoteViews views = new RemoteViews(c.getPackageName(), nativeLayout(face, weight));
         views.setString(R.id.time, "setTimeZone", zone.getId());
         views.setCharSequence(R.id.time, "setFormat12Hour", pattern);
         views.setCharSequence(R.id.time, "setFormat24Hour", pattern);
         views.setTextViewText(R.id.info, label);
-        views.setContentDescription(R.id.info, Zones.city(zone.getId()) + ", " + label);
-
-        // Measure the widest clock, not the current minute: no jumps or clipping at 12:00.
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-        paint.setTypeface(Typeface.DEFAULT);
-        paint.setTextSize(100);
-        float timeWidth = paint.measureText("88:88") / 100;
-        if (twelve) {
-            for (String marker : java.text.DateFormatSymbols.getInstance().getAmPmStrings()) {
-                timeWidth = Math.max(timeWidth, paint.measureText("88:88 " + marker) / 100);
-            }
+        views.setContentDescription(R.id.info, city + ", " + label);
+        int dp = TypedValue.COMPLEX_UNIT_DIP;
+        views.setTextViewTextSize(R.id.time, dp, fit.time);
+        views.setTextViewTextSize(R.id.info, dp, fit.info);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // Cancel unused leading above and below the glyphs, not the shadow.
+            float ascent = paint.ascent(), descent = paint.descent();
+            views.setViewLayoutMargin(R.id.time, RemoteViews.MARGIN_TOP,
+                    (ascent - digits.top) * fit.time / 100, dp);
+            views.setViewLayoutMargin(R.id.info, RemoteViews.MARGIN_TOP, fit.gap
+                    - (descent - digits.bottom) * fit.time / 100
+                    + (ascent - detail.top) * fit.info / 100, dp);
+            views.setViewLayoutMargin(R.id.info, RemoteViews.MARGIN_BOTTOM,
+                    (detail.bottom - descent) * fit.info / 100, dp);
         }
-        float infoWidth = paint.measureText(label) / 100;
-        float line = paint.getFontSpacing() / 100 + .04f;
-        ClockFit fit = new ClockFit(size, labelSize, width, height, timeWidth, infoWidth, line);
-        views.setTextViewTextSize(R.id.time, TypedValue.COMPLEX_UNIT_DIP, fit.time);
-        views.setTextViewTextSize(R.id.info, TypedValue.COMPLEX_UNIT_DIP, fit.info);
         return views;
     }
 
